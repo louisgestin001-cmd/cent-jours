@@ -1,0 +1,74 @@
+// Meubler une pièce : chaque exemplaire d'un bâtiment reçoit son propre agencement, tiré de sa graine. On pose contre les murs,
+// au milieu ou en rangées, sans boucher une porte, une fenêtre ou l'escalier.
+import type { Niveau, PieceM, Usage } from './modele.ts';
+import { nivA, tremie, type Modele, type R } from './modele.ts';
+import { reste, hTas } from './batir.ts';
+import { EP, TAILLE, type MeubleK } from './plans.ts';
+
+/** Un meuble posé, dans le repère du modèle. */
+export interface Pose { k: MeubleK; x: number; y: number; z: number; r: 0 | 1 | 2 | 3; /** indice de pièce, au niveau n */ n: number; p: number }
+/** Ce que vend la boutique. */
+export const ENSEIGNES = ['epicerie', 'boulangerie', 'cafe', 'librairie', 'quincaillerie', 'coiffeur', 'vetements', 'banque', 'laverie', 'restaurant', 'fleurs', 'tabac', 'electro', 'boucherie'] as const;
+export type Enseigne = typeof ENSEIGNES[number];
+type Q = 0 | 1 | 2 | 3;
+const encombre = (k: MeubleK, x: number, z: number, r: Q): R => { const t = TAILLE[k], w = (r % 2 ? t.d : t.w) / 2, d = (r % 2 ? t.w : t.d) / 2; return { x0: x - w, z0: z - d, x1: x + w, z1: z + d }; };
+const touche = (a: R, b: R, e = 0): boolean => a.x0 < b.x1 + e && a.x1 > b.x0 - e && a.z0 < b.z1 + e && a.z1 > b.z0 - e;
+
+class Piece {
+  readonly O: R[] = []; readonly L: Pose[] = []; readonly d: R; private fen: { c: 0 | 1 | 2 | 3; a: number; b: number }[] = [];
+  constructor(m: Modele, readonly N: Niveau, readonly n: number, readonly p: number, readonly P: PieceM, readonly al: () => number) {
+    const e = EP / 2, q = P; this.d = { x0: q.x0 + e, z0: q.z0 + e, x1: q.x1 - e, z1: q.z1 - e }; const pres = (a: number, b: number) => Math.abs(a - b) < 0.02;
+    for (const w of N.murs) for (const t of w.trous) { const ax = w.axe === 'x', cote: Q | null = ax ? pres(w.c, q.z0) ? 0 : pres(w.c, q.z1) ? 2 : null : pres(w.c, q.x0) ? 1 : pres(w.c, q.x1) ? 3 : null; if (cote === null) continue; const [u0, u1] = ax ? [q.x0, q.x1] : [q.z0, q.z1]; if (t.b < u0 + 0.1 || t.a > u1 - 0.1) continue;
+      if (t.y0 > 0) { this.fen.push({ c: cote, a: t.a - 0.05, b: t.b + 0.05 }); continue; } const g = 0.92, a = t.a - 0.12, b = t.b + 0.12; this.O.push(cote === 0 ? { x0: a, x1: b, z0: q.z0, z1: q.z0 + g } : cote === 2 ? { x0: a, x1: b, z0: q.z1 - g, z1: q.z1 } : cote === 1 ? { x0: q.x0, x1: q.x0 + g, z0: a, z1: b } : { x0: q.x1 - g, x1: q.x1, z0: a, z1: b }); }
+    for (const v of m.volees) if (v.n === n || v.n === n - 1) { const lo = Math.min(v.z0, v.z1), hi = Math.max(v.z0, v.z1); this.O.push({ x0: v.x0 - 0.3, x1: v.x1 + 1.05, z0: lo - 1.1, z1: hi + 1.1 }, { x0: v.x0 - 1.05, x1: v.x1 + 0.3, z0: lo - 1.1, z1: hi + 1.1 }); }
+  }
+  get w(): number { return this.d.x1 - this.d.x0; } get h(): number { return this.d.z1 - this.d.z0; } get aire(): number { return this.w * this.h; }
+  libre(r: R, e = 0.04): boolean { const d = this.d; return r.x0 >= d.x0 - 1e-3 && r.x1 <= d.x1 + 1e-3 && r.z0 >= d.z0 - 1e-3 && r.z1 <= d.z1 + 1e-3 && !this.O.some(o => touche(r, o, e)); }
+  met(k: MeubleK, x: number, z: number, r: Q, bloque = true): Pose { const q: Pose = { k, x, y: this.N.y, z, r, n: this.n, p: this.p }; this.L.push(q); if (bloque && !TAILLE[k].mou) this.O.push(encombre(k, x, z, r)); return q; }
+  /** Dos au mur : à r = 0 le meuble regarde +z, donc il s'adosse au mur z0. */
+  mur(k: MeubleK, o: { devant?: number; coin?: boolean; cote?: Q; loinDe?: Pose } = {}): Pose | null {
+    const t = TAILLE[k], d = this.d, C: { x: number; z: number; r: Q; s: number }[] = []; for (const r of (o.cote !== undefined ? [o.cote] : [0, 1, 2, 3]) as Q[]) { const long = r % 2 ? this.h : this.w; if (long < t.w + 0.1) continue; const a = r % 2 ? d.z0 : d.x0; for (let u = a + t.w / 2 + 0.03; u <= a + long - t.w / 2 - 0.02; u += 0.22) { const c = t.d / 2 + 0.03, x = r === 1 ? d.x0 + c : r === 3 ? d.x1 - c : u, z = r === 0 ? d.z0 + c : r === 2 ? d.z1 - c : u, e = encombre(k, x, z, r); if (!this.libre(e)) continue; if (t.h > 1.0 && this.fen.some(f => f.c === r && f.a < u + t.w / 2 && f.b > u - t.w / 2)) continue; const g = o.devant ?? 0.45, f: R = r === 0 ? { ...e, z1: e.z1 + g } : r === 2 ? { ...e, z0: e.z0 - g } : r === 1 ? { ...e, x1: e.x1 + g } : { ...e, x0: e.x0 - g }; if (!this.libre(f, 0)) continue; const bout = Math.min(u - a, a + long - u) - t.w / 2; C.push({ x, z, r, s: this.al() + (o.coin ? (bout < 0.2 ? 1.5 : 0) : 0) + (o.loinDe ? 0.25 * Math.hypot(x - o.loinDe.x, z - o.loinDe.z) : 0) }); } }
+    if (!C.length) return null; const q = C.reduce((a, b) => b.s > a.s ? b : a); return this.met(k, q.x, q.z, q.r);
+  }
+  /** Devant un meuble, à la distance g. */
+  devant(p: Pose, k: MeubleK, g: number, r: Q = p.r, dx = 0, bloque = true): Pose | null { const a = p.r * Math.PI / 2, D = this.d, l = TAILLE[p.k].d / 2 + g + (((r - p.r) % 2) ? TAILLE[k].w : TAILLE[k].d) / 2, x = p.x + Math.sin(a) * l + Math.cos(a) * dx, z = p.z + Math.cos(a) * l - Math.sin(a) * dx, e = encombre(k, x, z, r); if (!bloque && (e.x0 < D.x0 || e.x1 > D.x1 || e.z0 < D.z0 || e.z1 > D.z1)) return null; return !bloque || this.libre(e, 0.02) ? this.met(k, x, z, r, bloque) : null; }
+  aCote(p: Pose, k: MeubleK, s: 1 | -1, r: Q = p.r): Pose | null { const a = p.r * Math.PI / 2, l = (TAILLE[p.k].w + TAILLE[k].w) / 2 + 0.05, rec = (TAILLE[k].d - TAILLE[p.k].d) / 2, x = p.x + s * Math.cos(a) * l + Math.sin(a) * rec, z = p.z - s * Math.sin(a) * l + Math.cos(a) * rec, e = encombre(k, x, z, r); return this.libre(e, 0.01) ? this.met(k, x, z, r) : null; }
+  centre(k: MeubleK, r: Q, bloque = true, marge = 0.55): Pose | null { const d = this.d; for (let i = 0; i < 14; i++) { const x = d.x0 + this.w * (0.5 + (this.al() - 0.5) * 0.07 * i), z = d.z0 + this.h * (0.5 + (this.al() - 0.5) * 0.07 * i), e = encombre(k, x, z, r); if (!bloque || this.libre({ x0: e.x0 - marge, x1: e.x1 + marge, z0: e.z0 - marge, z1: e.z1 + marge }, 0)) return this.met(k, x, z, r, bloque); } return null; }
+  /** Rangées régulières avec allées. */
+  rangees(k: MeubleK, r: Q, allee: number, max: number, plein = 1, suite?: (p: Pose) => void): void { const t = TAILLE[k], w = r % 2 ? t.d : t.w, d = r % 2 ? t.w : t.d, ax = r % 2 ? allee : 0.05, az = r % 2 ? 0.05 : allee, nx = Math.max(0, Math.floor((this.w - 1.4 + ax) / (w + ax))), nz = Math.max(0, Math.floor((this.h - 1.4 + az) / (d + az))), x0 = (this.d.x0 + this.d.x1) / 2 - (nx * (w + ax) - ax) / 2 + w / 2, z0 = (this.d.z0 + this.d.z1) / 2 - (nz * (d + az) - az) / 2 + d / 2; let n = 0; for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { if (n >= max || this.al() > plein) continue; const x = x0 + i * (w + ax), z = z0 + j * (d + az); if (!this.libre(encombre(k, x, z, r), 0.02)) continue; n++; const q = this.met(k, x, z, r); suite?.(q); } }
+  tableEtChaises(k: MeubleK, n: number): void { const r = (this.w > this.h ? 0 : 1) as Q, t = this.centre(k, r); if (t) this.chaises(t, n); }
+  chaises(t: Pose, n: number, k: MeubleK = 'chaise'): void { const T = TAILLE[t.k], S: [number, number, Q][] = T.w > 1 ? [[-0.36, 1, 2], [0.36, 1, 2], [-0.36, -1, 0], [0.36, -1, 0]] : [[0, 1, 2], [0, -1, 0]]; for (const [u, s, q] of S.slice(0, n)) { const a = t.r * Math.PI / 2, l = T.d / 2 + 0.16, x = t.x + Math.cos(a) * u + Math.sin(a) * s * l, z = t.z - Math.sin(a) * u + Math.cos(a) * s * l; this.met(k, x, z, ((q + t.r) % 4) as Q, false); } }
+}
+const RECETTES: Record<Usage, (p: Piece, e: Enseigne, G: string) => void> = {
+  salon: p => { const al = p.al, c = p.mur('canape', { devant: 1.0 }); if (c) { p.devant(c, 'tapis', -0.1, c.r, 0, false); p.devant(c, 'tableBasse', 0.42); const v = p.mur('tele', { cote: ((c.r + 2) % 4) as Q }) ?? p.mur('tele', { loinDe: c }); void v; if (al() < 0.75) p.mur('fauteuil', { devant: 0.3 }); } if (p.aire > 21) { p.tableEtChaises('table', 4); } if (al() < 0.8) p.mur('biblio'); if (al() < 0.55) p.mur('commode'); if (p.aire > 18 && al() < 0.3) p.mur('piano', { devant: 0.7 }); if (al() < 0.6) p.mur('lampadaire', { coin: true, devant: 0 }); if (al() < 0.6) p.mur('plante', { coin: true, devant: 0 }); if (al() < 0.4) p.mur('horloge', { devant: 0.2 }); if (p.aire > 26) p.mur('biblio'); if (p.aire > 26 && al() < 0.6) p.mur('coffre'); },
+  cuisine: p => { const f = p.mur('evier', { devant: 0.7 }); if (f) { const g = p.aCote(f, 'gaziniere', 1), h = p.aCote(f, 'plan', -1); if (g) p.aCote(g, 'plan', 1); if (h && p.al() < 0.6) p.aCote(h, 'plan', -1); } else p.mur('gaziniere'); p.mur('frigo', { coin: true }); if (p.aire > 8.5) p.tableEtChaises('table', p.aire > 12 ? 4 : 2); if (p.aire > 9) p.mur('etagere'); if (p.al() < 0.5) p.mur('plan'); if (p.al() < 0.3) p.mur('plante', { coin: true, devant: 0 }); },
+  chambre: p => { const l = p.mur('lit', { devant: 0.5 }) ?? p.mur('litCamp', { devant: 0.3 }) ?? p.mur('matelas', { devant: 0.2 }); if (l && l.k === 'lit') { p.aCote(l, 'chevet', 1); p.aCote(l, 'chevet', -1); if (p.aire > 11) p.devant(l, 'tapis', -0.9, ((l.r + 1) % 4) as Q, 0, false); } p.mur('armoire'); if (p.al() < 0.75) p.mur('commode'); if (p.aire > 10 && p.al() < 0.6) { const b = p.mur('bureau', { devant: 0.7 }); if (b) p.devant(b, 'chaise', -0.05, ((b.r + 2) % 4) as Q, 0, false); } if (p.al() < 0.4) p.mur('biblio'); if (p.al() < 0.35) p.mur('jouets'); if (p.al() < 0.35) p.mur('malle'); if (p.aire > 13 && p.al() < 0.6) p.mur('fauteuil', { devant: 0.3 }); },
+  bain: p => { p.mur('baignoire', { devant: 0.4 }); p.mur('lavabo', { devant: 0.5 }); p.mur('wc', { devant: 0.4 }); if (p.aire > 6 && p.al() < 0.7) p.mur('laveLinge'); if (p.aire > 8) p.mur('commode'); if (p.aire > 14) p.mur('armoire'); },
+  bureau: p => { const b = p.mur('bureau', { devant: 0.8 }); if (b) p.devant(b, 'chaise', -0.05, ((b.r + 2) % 4) as Q, 0, false); p.mur('biblio'); if (p.al() < 0.7) p.mur('biblio'); if (p.al() < 0.6) p.mur('casier'); if (p.aire > 12) p.mur('fauteuil', { devant: 0.3 }); if (p.al() < 0.5) p.mur('plante', { coin: true, devant: 0 }); if (p.al() < 0.3) p.mur('armoireForte'); },
+  couloir: p => { if (p.al() < 0.6) p.mur('horloge', { devant: 0.75 }); if (p.al() < 0.5) p.mur('plante', { coin: true, devant: 0.6 }); if (p.al() < 0.35) p.mur('velo', { devant: 0.7 }); if (p.al() < 0.3) p.mur('biblio', { devant: 0.8 }); },
+  reserve: p => { const n = Math.max(2, Math.min(6, Math.round(p.aire / 5))); for (let i = 0; i < n; i++) p.mur(p.al() < 0.75 ? 'etagere' : 'rayonnage'); if (p.aire > 12) p.centre('palette', 0); if (p.al() < 0.4) p.mur('casier'); if (p.al() < 0.3) p.mur('congelo'); },
+  atelier: (p, _e, G) => { if (G === 'entrepot') { const k = p.al(); p.rangees(k < 0.5 ? 'palette' : 'rayonnage', 0, 2.0, 16, 0.62); for (let i = 0; i < 3; i++) p.mur('machine', { devant: 0.8 }); for (let i = 0; i < 4; i++) p.mur('rayonnage'); } p.mur('etabli'); p.mur('etabli'); p.mur('pneus'); p.mur('etagere'); },
+  plateau: p => { p.rangees('bureauAcier', p.w > p.h ? 1 : 0, 1.35, 9, 0.85, b => p.devant(b, 'chaise', -0.05, ((b.r + 2) % 4) as Q, 0, false)); p.mur('casier'); p.mur('casier'); p.mur('photocopieur'); p.mur('armoire'); p.mur('plante', { coin: true, devant: 0 }); p.mur('etagere'); },
+  classe: p => { p.rangees('pupitre', 2, 0.9, 12, 0.95, b => p.devant(b, 'chaise', 0.02, ((b.r + 2) % 4) as Q, 0, false)); p.mur('biblio'); p.mur('armoire'); p.mur('bureauAcier'); },
+  autre: p => { const k = p.al(); if (k < 0.5) RECETTES.salon(p, 'epicerie', ''); else RECETTES.chambre(p, 'epicerie', ''); if (p.aire > 40) { p.mur('lit'); p.mur('armoire'); p.mur('commode'); p.mur('malle'); p.mur('biblio'); } },
+  magasin: (p, e) => {
+    const large = p.w > p.h, r = (large ? 1 : 0) as Q, comptoir = (k: MeubleK = 'comptoir') => p.mur(k, { devant: 0.9, coin: true });
+    if (e === 'epicerie' || e === 'tabac') { comptoir(); p.rangees('gondole', r, 1.15, 10, 0.92); p.mur('congelo'); p.mur('etagere'); p.mur('etagere'); }
+    else if (e === 'boulangerie' || e === 'boucherie') { const c = p.mur('presentoir', { devant: 0.9 }); if (c) p.aCote(c, 'presentoir', 1); for (let i = 0; i < 3; i++) p.mur('etagere'); p.mur(e === 'boucherie' ? 'congelo' : 'comptoir'); p.centre('table', 0); }
+    else if (e === 'cafe' || e === 'restaurant') { const c = p.mur('comptoir', { devant: 0.8 }); if (c) { p.aCote(c, 'comptoir', 1); p.aCote(c, 'comptoir', -1); for (const u of [-0.6, 0.2]) p.devant(c, 'tabouret', 0.15, 0, u); } p.rangees(e === 'cafe' ? 'tableCafe' : 'table', 0, 1.35, 9, 0.85, t => p.chaises(t, e === 'cafe' ? 2 : 4)); p.mur('plante', { coin: true, devant: 0 }); p.mur('frigo'); }
+    else if (e === 'librairie') { for (let i = 0; i < 7; i++) p.mur('biblio'); comptoir(); p.rangees('table', r, 1.3, 3, 1); p.mur('fauteuil', { devant: 0.3 }); }
+    else if (e === 'quincaillerie' || e === 'electro') { comptoir(); p.rangees(e === 'electro' ? 'gondole' : 'etagere', r, 1.2, 9, 0.9); p.mur(e === 'electro' ? 'laveLinge' : 'etabli'); p.mur(e === 'electro' ? 'tele' : 'rayonnage'); p.mur(e === 'electro' ? 'frigo' : 'rayonnage'); p.mur(e === 'electro' ? 'laveLinge' : 'pneus'); }
+    else if (e === 'coiffeur') { for (let i = 0; i < 3; i++) { const l = p.mur('lavabo', { devant: 1.0 }); if (l) p.devant(l, 'fauteuilCoif', 0.25, ((l.r + 2) % 4) as Q); } p.mur('banc'); p.mur('comptoir'); p.mur('plante', { coin: true, devant: 0 }); }
+    else if (e === 'vetements') { p.rangees('portant', r, 1.1, 7, 0.9); comptoir(); p.mur('armoire'); p.mur('portant'); p.mur('portant'); p.mur('fauteuil', { devant: 0.3 }); }
+    else if (e === 'banque') { const c = p.mur('comptoir', { devant: 0.9 }); if (c) p.aCote(c, 'comptoir', 1); p.rangees('bureauAcier', r, 1.6, 3, 1, b => p.devant(b, 'chaise', -0.05, ((b.r + 2) % 4) as Q, 0, false)); p.mur('armoireForte'); p.mur('casier'); p.mur('banc'); p.mur('plante', { coin: true, devant: 0 }); }
+    else if (e === 'laverie') { let c = p.mur('laveLinge', { devant: 0.8 }); for (let i = 0; i < 5 && c; i++) c = p.aCote(c, 'laveLinge', 1); for (let i = 0; i < 4; i++) p.mur('laveLinge'); p.centre('banc', 0); p.mur('banc'); p.mur('tableBasse'); }
+    else { for (let i = 0; i < 9; i++) p.mur('plante', { devant: 0 }); p.centre('table', 0); comptoir(); p.mur('etagere'); p.mur('etagere'); }
+  },
+};
+/** Meubles d'un exemplaire. `gr` : sa graine. */
+export function meubler(m: Modele, gr: () => number, e: Enseigne): Pose[] {
+  const L: Pose[] = []; m.niv.forEach((N, n) => { if (N.meubles) { for (const q of N.meubles) { const i = N.pieces.findIndex(o => q.x >= o.x0 && q.x <= o.x1 && q.z >= o.z0 && q.z <= o.z1); L.push({ k: q.k, x: q.x, y: N.y, z: q.z, r: q.r ?? 0, n, p: Math.max(0, i) }); } return; } N.pieces.forEach((P, i) => { const p = new Piece(m, N, n, i, P, gr); RECETTES[P.usage](p, e, m.genre); L.push(...p.L); }); }); return L;
+}
+/** Le plancher tient-il encore sous ce point, à ce niveau ? */
+export const porte = (m: Modele, x: number, y: number, z: number): boolean => { const n = nivA(m, y); return n === 0 ? reste(m.impacts, m.HT, m.graine, x, z) > 0.9 : reste(m.impacts, m.HT, m.graine, x, z) > y + 0.6 && !tremie(m, n, x, z, 0.1); };
+export { hTas };

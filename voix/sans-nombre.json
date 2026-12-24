@@ -1,0 +1,8 @@
+[
+ ["sous vos yeux : \\d+ repas, \\d+ rations d’eau\\.", "sous vos yeux."],
+ ["pendant votre sommeil : \\d+ repas envolés\\.", "pendant votre sommeil."],
+ ["un œil fermé et \\d+ repas de moins\\.", "un œil fermé et des repas en moins."],
+ ["la trappe, le code [\\d\\ue0f0-\\ue0f3]{4}\\. Ou pas\\.", "la trappe, le code. Ou pas."],
+ ["MERLE, [\\d\\ue0f0-\\ue0f3]{2}, puis deux chiffres manquants\\.", "MERLE, deux chiffres, puis deux chiffres manquants."],
+ ["Ils sont \\d+ à connaître votre nom : [^.]*\\. ", ""]
+]

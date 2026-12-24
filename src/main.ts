@@ -1,0 +1,7 @@
+// Cent jours. Point d'entrée.
+import { EVTS } from "./jeu/evenements.ts";
+import { CHANTIERS } from './jeu/chantiers.ts';
+import { Jeu } from './jeu/jeu.ts';
+import { decalage } from './monde/ornements.ts';
+const jeu = new Jeu(document.querySelector<HTMLCanvasElement>('#c')!); (globalThis as { JEU?: Jeu; EV?: unknown }).JEU = jeu; (globalThis as { CH?: unknown }).CH = CHANTIERS; (globalThis as { DEC?: unknown }).DEC = decalage; (globalThis as { EV?: unknown }).EV = (id: string) => EVTS.find(v => v.id === id);
+jeu.lancer().catch((e: Error) => { console.error(e); const n = document.querySelector('#noir'), b = document.querySelector<HTMLButtonElement>('#b-jouer'); if (b) b.textContent = 'Impossible de démarrer'; if (n) { n.classList.add('on'); n.firstElementChild!.textContent = `Le jeu n’a pas pu démarrer : ${e.message}. Il faut un navigateur récent avec WebGL 2 et l’accélération graphique activée.`; } });
