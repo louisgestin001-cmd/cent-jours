@@ -1,0 +1,14 @@
+// Rapport technique : le casque n'a pas de console. Tout ce qui se passe à l'entrée en VR est noté ici et se lit sur la page. Rien n'est envoyé.
+declare const VERSION_JEU: string;
+export const VERSION: string = typeof VERSION_JEU === 'string' ? VERSION_JEU : 'essai';
+const etapes: string[] = [], erreurs = new Map<string, { t: number; n: number; ou: string; m: string; pile: string }>(); let gpu = 'pas encore relevé'; const ms = () => Math.round(performance.now()), court = (t: unknown, n: number) => String(t).replaceAll(location.origin, '').slice(0, n);
+export const diag = {
+  /** images reçues depuis l'entrée en VR, et combien avec la position de la tête */ images: 0, poses: 0, info: '',
+  raz(): void { this.images = this.poses = 0; },
+  etape(t: string): void { etapes.push(`${ms()} ${court(t, 110)}`); if (etapes.length > 40) etapes.shift(); },
+  erreur(e: unknown, ou = ''): void { const x = e as Error | undefined, m = court(x?.message ? `${x.name || 'Erreur'} : ${x.message}` : e, 300), k = `${ou}|${m}`, d = erreurs.get(k); if (d) d.n++; else if (erreurs.size < 8) erreurs.set(k, { t: ms(), n: 1, ou, m, pile: String(x?.stack ?? '').split('\n').filter(l => l.trim().startsWith('at ')).slice(0, 2).map(l => court(l.trim(), 150)).join('\n    ') }); },
+  carte(c: WebGL2RenderingContext): void { const X = c.getSupportedExtensions() ?? [], d = c.getExtension('WEBGL_debug_renderer_info'); gpu = `${c.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : c.RENDERER)}, texture ${c.getParameter(c.MAX_TEXTURE_SIZE)}, couches ${c.getParameter(c.MAX_ARRAY_TEXTURE_LAYERS)}, textures par matière ${c.getParameter(c.MAX_TEXTURE_IMAGE_UNITS)}, flottants ${X.includes('EXT_color_buffer_float') ? 'oui' : 'non'}`; const v = c.canvas as HTMLCanvasElement; v.addEventListener?.('webglcontextlost', e => { this.etape('contexte graphique perdu'); this.erreur(`contexte graphique perdu ${(e as WebGLContextEvent).statusMessage ?? ''}`, 'carte graphique'); }); v.addEventListener?.('webglcontextrestored', () => this.etape('contexte graphique rétabli')); },
+  get fautes(): number { return erreurs.size; },
+  texte(): string { const E = [...erreurs.values()].map(e => `- ${e.t} ms${e.ou ? ` [${e.ou}]` : ''}${e.n > 1 ? ` x${e.n}` : ''} ${e.m}${e.pile ? `\n    ${e.pile}` : ''}`); return [`Cent jours, version ${VERSION}, relevé à ${ms()} ms`, `Navigateur : ${navigator.userAgent}`, `Carte graphique : ${gpu}`, this.info, `Étapes (ms) : ${etapes.join(' | ') || 'aucune'}`, `Images VR : ${this.images}, avec la tête suivie : ${this.poses}`, `Erreurs : ${E.length ? `\n${E.join('\n')}` : 'aucune'}`].filter(Boolean).join('\n'); },
+};
+addEventListener('error', e => diag.erreur(e.error ?? `${e.message} (${e.filename}:${e.lineno})`, 'page')); addEventListener('unhandledrejection', e => diag.erreur(e.reason, 'promesse'));

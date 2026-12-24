@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import type { Jeu } from '../jeu/jeu.ts';
 import { $ } from '../jeu/hud.ts';
+import { diag } from '../core/diag.ts';
 import { LEGER } from '../engine/Leger.ts';
 import { Balancier } from './Balancier.ts';
 import { Casque, type Manette } from './Casque.ts';
@@ -31,10 +32,27 @@ export class Vr {
   }
   toc(force: number, ms: number): void { this.D.m.vibrer(force, ms); if (ms > 100) this.G.m.vibrer(force * 0.8, ms); }
   // ------------------------------------------------------------------ entrer, sortir
-  async entrer(): Promise<void> { if (this.actif) { this.C.sortir(); return; } const J = this.J; await this.C.entrer(() => this.fin()); this.actif = true; document.body.classList.add('vr'); document.exitPointerLock?.(); J.hud.immediat = true; J.j.casque = true; J.j.place = true; J.libreSouris = false; J.j.touches.clear(); J.mains.vraies(true); this.ancre = ''; this.accroupi = this.court = false; this.haussement = 0; this.hauteurVue = 0; this.echelle = LEGER ? 0.9 : this.C.autonome ? 0.5 : 0.8; this.plafond = LEGER || !this.C.autonome ? 1 : 0.7; this.durees = []; J.R.pas.value = this.C.autonome ? 6 : 14; this.taille(); this.ecran.salir(); this.av = 0; this.C.session!.requestAnimationFrame(this.boucle); }
-  private fin(): void { const J = this.J; if (!this.actif) return; this.actif = false; document.body.classList.remove('vr'); J.hud.immediat = false; J.j.casque = false; J.j.axe = null; J.j.bas = false; J.j.haut = 1.62; J.j.pitch = 0; J.mains.vraies(false); J.R.noir.x = 0; J.R.effets.w = 0; J.R.casque.set(0, 0, 0); J.R.pas.value = 30; J.reprendreEcran(); }
+  /** motif du dernier retour forcé à la page */ motif = '';
+  async entrer(compatible = false): Promise<void> {
+    if (this.actif) { this.C.sortir(); return; } if (this.ouvre) return; this.ouvre = true; const J = this.J; this.motif = ''; this.rates = 0; diag.raz(); diag.etape(compatible ? 'entrée, mode compatible' : 'entrée');
+    try { await this.C.entrer(this.boucle, () => this.fin(), compatible); } catch (e) { diag.erreur(e, 'entrée en VR'); throw e; } finally { this.ouvre = false; }
+    if (!this.C.session) return; this.actif = true; document.body.classList.add('vr'); document.exitPointerLock?.(); J.hud.immediat = true; J.j.casque = true; J.j.place = true; J.libreSouris = false; J.j.touches.clear(); J.mains.vraies(true); this.ancre = ''; this.accroupi = this.court = false; this.haussement = 0; this.hauteurVue = 0; this.echelle = LEGER ? 0.9 : this.C.autonome ? 0.5 : 0.8; this.plafond = LEGER || !this.C.autonome ? 1 : 0.7; this.durees = []; J.R.pas.value = this.C.autonome ? 6 : 14; this.taille(); this.ecran.salir(); this.av = 0; this.veiller();
+  }
+  private ouvre = false; private rates = 0; private veille: (() => void) | null = null;
+  private arreter(t: string): void { this.motif = t; diag.etape(`arrêt : ${t}`); this.C.sortir(); }
+  /** Rien ne s'affiche, ou la tête n'est jamais suivie : on revient à la page et on dit pourquoi, au lieu de laisser le joueur dans le noir. */
+  private veiller(): void {
+    const s = this.C.session; let vu = 0, t0 = performance.now(), cadence = false; const h = setInterval(() => this.veille?.(), 200), fini = () => { clearInterval(h); this.veille = null; };
+    this.veille = () => { if (this.C.session !== s) return fini(); const t = performance.now(); if (this.C.visible) vu += Math.min(t - t0, 1000); t0 = t; if (!cadence && diag.images > 60) { cadence = true; this.C.cadencer(); } if (!diag.images && vu > 10000) this.arreter('Le casque n’a reçu aucune image. Essayez « VR, mode compatible ».'); else if (!diag.poses && vu > 12000) this.arreter('Le casque ne trouve pas votre position. Allumez la lumière, refaites la limite de jeu, puis réessayez.'); else if (cadence && diag.poses > 5) { diag.etape('tête suivie'); fini(); } };
+  }
+  private fin(): void { const J = this.J; if (!this.actif) { J.retourPage(this.motif); return; } this.actif = false; document.body.classList.remove('vr'); J.hud.immediat = false; J.j.casque = false; J.j.axe = null; J.j.bas = false; J.j.haut = 1.62; J.j.pitch = 0; J.mains.vraies(false); J.R.noir.x = 0; J.R.effets.w = 0; J.R.casque.set(0, 0, 0); J.R.pas.value = 30; J.reprendreEcran(); J.retourPage(this.motif); }
   private av = 0;
-  private boucle = (t: number, f: XRFrame): void => { const s = this.C.session; if (!s) return; s.requestAnimationFrame(this.boucle); const ms = this.av ? t - this.av : 1000 / 72; this.av = t; const dt = Math.min(0.05, ms / 1000); if (!this.C.lire(f, dt)) return; this.mesurer(ms); this.J.battre(dt); };
+  private boucle = (t: number, f: XRFrame): void => {
+    const s = f.session; if (this.C.session !== s) return; s.requestAnimationFrame(this.boucle); diag.images++; if (!this.actif) { this.C.fond(); return; }
+    // une erreur isolée ne doit ni figer l'image ni la laisser noire ; une panne continue ramène à la page
+    try { this.veille?.(); const ms = this.av ? t - this.av : 1000 / 72; this.av = t; const dt = Math.min(0.05, ms / 1000); if (!this.C.lire(f, dt)) { this.C.fond(); return; } diag.poses++; this.mesurer(ms); this.J.battre(dt); this.rates = 0; }
+    catch (e) { diag.erreur(e, 'image'); if (++this.rates === 1) { console.error(e); this.J.R.gl.resetState(); } if (this.rates === 40) this.arreter('Le jeu a rencontré une erreur. Photographiez le rapport technique.'); }
+  };
   taille(): void { if (LEGER) { this.C.part = this.echelle; return; } const [w, h] = this.C.taille; this.J.R.resize(w, h, 1, { scale: this.echelle, samples: 0 }); }
   /** La définition du décor suit la cadence du casque ; le texte, lui, reste toujours net. */
   private mesurer(ms: number): void { const L = this.durees; if (this.J.pleinReel || ms > 400) { L.length = 0; return; } L.push(ms); if (L.length < 72) return; const p = this.C.periode, rates = L.filter(q => q > p * 1.45).length / L.length; L.length = 0; if (rates > 0.10) { this.plafond = Math.min(this.plafond, this.echelle * 0.97); this.echelle = Math.max(LEGER ? 0.55 : this.C.autonome ? 0.35 : 0.45, this.echelle * (rates > 0.5 ? 0.84 : 0.93)); this.calme = 0; this.taille(); } else if (rates < 0.02 && ++this.calme > 7 && this.echelle < this.plafond - 0.02) { this.calme = 0; this.echelle = Math.min(this.plafond, this.echelle * 1.06); this.taille(); } if (LEGER) return; const [w] = this.C.taille; if (Math.abs(this.J.R.size[0] - w * this.echelle) > 3) this.taille(); }

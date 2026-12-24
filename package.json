@@ -1,6 +1,6 @@
 {
   "name": "cent-jours",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Cent jours : jeu de survie à la première personne, à l'écran ou en réalité virtuelle, Three.js, WebXR, GLSL et C++",
   "type": "module",

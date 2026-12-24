@@ -41,6 +41,10 @@ Le casque prend de lui-même le rendu léger : une seule passe par œil, matièr
 
 Un bras seul, les deux mains ensemble ou un coup de hache ne font pas avancer : il faut le va-et-vient de la marche. Le manche gauche peut aussi servir à marcher : réglages, « Déplacement », où l'on trouve aussi les bonds. En cas de mal au cœur : crans pour tourner, et œillères.
 
+### Si quelque chose ne va pas dans le casque
+
+Le numéro de version est affiché sous le menu, avec un bouton « Rapport technique » : le photographier, il dit ce qui s'est passé à l'entrée en VR. Si aucune image n'arrive ou si la tête n'est pas suivie, le jeu revient de lui-même à la page et explique pourquoi. « VR, mode compatible » essaie une image plus petite, sans réglages fins.
+
 ## Jouer en VR avec le PC
 
 1. Brancher le casque (Quest par Link, Air Link ou Virtual Desktop ; ou un casque SteamVR) et vérifier que son accueil s'affiche.
@@ -119,6 +123,7 @@ Pour essayer seul : deux onglets du même navigateur, ou `node`, un relais Nostr
 | Qui parle, avec quelle voix ; cris des rôdeurs ; annonces | `src/jeu/diction.ts` |
 | Façon dont le jeu lit les textes | `src/jeu/voix.ts` |
 | Commandes et gestes en VR, confort | `src/vr/Vr.ts` |
+| Entrée en VR, rapport technique | `src/vr/Casque.ts`, `src/core/diag.ts`. Ne jamais rien attendre entre l'ouverture de la session et la première image : le Quest resterait noir |
 | Marche en balançant les bras : seuil, vitesse, course | `src/vr/Balancier.ts` (`BRAS`) |
 | Choix du rendu, léger ou complet | `src/engine/Leger.ts` |
 | Rendu léger : distances, meubles, débris | `src/monde/Cite.ts`, `src/shaders/surfaces-leger.ts` |

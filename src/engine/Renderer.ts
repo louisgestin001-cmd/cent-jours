@@ -2,7 +2,8 @@
 // -> eau -> volumétrique -> particules -> exposition -> bloom -> ACES -> anticrénelage.
 import * as THREE from 'three';
 import { bruit } from './Bruit.ts';
-import { LEGER } from './Leger.ts';
+import { diag } from '../core/diag.ts';
+import { LEGER, MOBILE } from './Leger.ts';
 import * as P from '../shaders/post.ts';
 import { SKY_FS, SKY_VS } from '../shaders/surfaces.ts';
 import { createGlobals, material, u, type Globals } from './Globals.ts';
@@ -12,7 +13,7 @@ export type View = 'final' | 'direct' | 'indirect' | 'normales' | 'ssao' | 'volu
 export interface Quality { scale: number; samples: number }
 /** Un œil du casque : sa caméra (projection décentrée) et sa part de l'image envoyée au casque. */
 export interface Oeil { cam: THREE.PerspectiveCamera; vue: { x: number; y: number; width: number; height: number } }
-const HF = THREE.HalfFloatType;
+const HF = THREE.HalfFloatType, /** le noir du casque : jamais tout à fait noir, pour le distinguer d'un casque éteint */ PENOMBRE = new THREE.Color().setRGB(0.035, 0.032, 0.029, THREE.LinearSRGBColorSpace);
 /** Un objet de `still` peut poser `userData.avant` : appelé avant chaque passe avec la caméra qui va le dessiner (tri, niveaux de détail, visibilité). */
 export type Avant = (cam: THREE.PerspectiveCamera, passe: 'ombre' | 'vue') => void;
 
@@ -29,7 +30,9 @@ export class Renderer {
   private m: Record<string, THREE.ShaderMaterial>; private first = true; private tanF = u(new THREE.Vector2()); private tanC = u(new THREE.Vector2()); /** pas de la lumière dans l'air */ readonly pas = u(30); /** x : 1 dans le casque, y : œillères, z : masque */ readonly casque = new THREE.Vector3(); private grain = 0; /** interface dessinée par-dessus l'image, dans le casque */ readonly dessus = new THREE.Scene(); /** ce dont l'interface a besoin : profondeur du décor, et où elle tombe dans l'image */ readonly uVue = u(new THREE.Vector4()); private camW = u(new THREE.Matrix4());
 
   constructor(canvas: HTMLCanvasElement) {
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: LEGER && !globalThis.location.search.includes('aa=0'), alpha: false, powerPreference: 'high-performance', depth: LEGER });
+    // Sur un casque autonome, le contexte est prévu pour la VR dès sa création : le rendre compatible après coup peut le faire perdre, textures comprises.
+    const A = { antialias: LEGER && !globalThis.location.search.includes('aa=0'), alpha: false, depth: LEGER, stencil: false, powerPreference: 'high-performance' as const }, context = MOBILE ? canvas.getContext('webgl2', { ...A, xrCompatible: true } as WebGLContextAttributes) : null;
+    this.gl = new THREE.WebGLRenderer({ canvas, ...A, ...(context ? { context: context as WebGL2RenderingContext } : {}) }); this.gl.debug.onShaderError = (g, pr, vs, fs) => { const t = [g.getProgramInfoLog(pr), g.getShaderInfoLog(vs), g.getShaderInfoLog(fs)].filter(Boolean).join(' '); console.error(`shader : ${t}`); diag.erreur(t.slice(0, 400), 'matière'); }; diag.carte(this.gl.getContext() as WebGL2RenderingContext); diag.info = `Rendu ${LEGER ? 'léger' : 'complet'}`;
     const c = this.gl.getContext(); if (!c.getExtension('EXT_color_buffer_float')) throw new Error('EXT_color_buffer_float indisponible'); c.getExtension('OES_texture_float_linear');
     this.gl.autoClear = false; this.gl.info.autoReset = false; this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;
     const g = this.g; g.uBruit.value = bruit(); this.shadows = new ShadowCache(g);
@@ -95,7 +98,7 @@ export class Renderer {
   }
   private voile!: THREE.ShaderMaterial;
   /** Rien que du noir et l'interface : pendant un chargement, le casque ne doit jamais rester sans image. */
-  noirCasque(yeux: Oeil[], cible: (v: Oeil['vue']) => void, blanc: boolean): void { for (const o of yeux) { cible(o.vue); this.gl.setClearColor(blanc ? 0xfff6e4 : 0x050404, 1); this.gl.clearColor(); this.gl.setClearColor(0, 0); this.uVue.value.set(o.vue.x, o.vue.y, -o.vue.width, o.vue.height); o.cam.matrixWorldInverse.copy(o.cam.matrixWorld).invert(); this.gl.render(this.dessus, o.cam); } }
+  noirCasque(yeux: Oeil[], cible: (v: Oeil['vue']) => void, blanc: boolean): void { for (const o of yeux) { cible(o.vue); this.gl.setClearColor(blanc ? 0xfff6e4 : PENOMBRE, 1); this.gl.clearColor(); this.gl.setClearColor(0, 0); this.uVue.value.set(o.vue.x, o.vue.y, -o.vue.width, o.vue.height); o.cam.matrixWorldInverse.copy(o.cam.matrixWorld).invert(); this.gl.render(this.dessus, o.cam); } }
   /** Compile d'avance, sur les fils du pilote, les shaders de ces décors, pendant que l'image continue. Sinon la première image d'un lieu fige tout ; dans le casque, c'est insupportable. */
   async prechauffer(objets: THREE.Object3D[], cam: THREE.PerspectiveCamera): Promise<void> {
     const { gl } = this; if (!gl.getContext().getExtension('KHR_parallel_shader_compile')) return; const cible = gl.getRenderTarget(); if (this.gb) gl.setRenderTarget(this.gb);
