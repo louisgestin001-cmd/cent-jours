@@ -2,24 +2,22 @@
 
 Jeu de survie à la première personne, en 3D dans le navigateur, à l'écran ou en réalité virtuelle, seul ou à deux, entièrement parlé. Six minutes enfermés dans une grande maison pour remplir l'abri, cent jours à tenir sans personne d'autre que les joueurs, une ville d'environ quinze cents bâtiments à fouiller, tous ouverts, et un bunker caché à trouver.
 
-## Mettre en ligne sur GitHub Pages
+## En ligne
 
-Tout est prêt dans `.github/workflows/pages.yml` : à chaque envoi sur `main`, GitHub fabrique le jeu et le publie.
+Le jeu : https://louisgestin001-cmd.github.io/cent-jours/
 
-1. Créer un dépôt vide sur github.com, par exemple `cent-jours`. Avec un compte gratuit, il doit être public pour avoir une page.
-2. Dans ce dossier :
+Le code : https://github.com/louisgestin001-cmd/cent-jours. À chaque envoi sur `main`, `.github/workflows/pages.yml` fabrique le jeu et le publie ; compter une minute ou deux. Pour modifier le jeu et le republier :
 
 ```sh
-git init -b main
+git clone https://github.com/louisgestin001-cmd/cent-jours.git
+cd cent-jours
+# modifier, essayer avec npm install puis npm run dev
 git add .
-git commit -m "Cent jours"
-git remote add origin https://github.com/VOTRE-NOM/cent-jours.git
-git push -u origin main
+git commit -m "Ce qui change"
+git push
 ```
 
-3. Sur GitHub, une seule fois : Settings, Pages, Source : « GitHub Actions ». Puis, dans l'onglet Actions, relancer « Mise en ligne » si le premier envoi est passé avant ce réglage.
-
-Le jeu est alors sur `https://VOTRE-NOM.github.io/cent-jours/`. Cette adresse en `https` suffit pour la VR et pour jouer à deux : aucun serveur à louer. Pour l'héberger ailleurs, `npm run build` et déposer le dossier `dist/`.
+L'adresse en `https` suffit pour la VR et pour jouer à deux : aucun serveur à louer. Pour l'héberger ailleurs, `npm run build` et déposer le dossier `dist/`.
 
 ## Jouer en VR sur un Quest 3, sans PC
 
