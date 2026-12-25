@@ -68,7 +68,7 @@ ${LEGER ? 'void dessin(){' : 'void main(){'} int k=int(vI.x+.5); float add=vI.z,
   if(k==9){                                                  // goutte : elle renverse le paysage, claire en bas, un éclat de soleil
     a=smoothstep(1.,.55,length(vec2(p.x,p.y))); float vis=shadowPCSS(uShStatic,uShStaticZ,uShStaticM,uShStaticI,vP,1.6,0.,true); vec3 c=vC.rgb*(shIrr(sh,vec3(0,1,0))*mix(1.25,.45,p.y*.5+.5)/PI+uSunE*vis*(.10+.9*smoothstep(.35,.0,length(p-vec2(.25,.35)))+.35*pow(sat(dot(-V,uSunDir)),8.))); a*=vC.a*soft; if(a<.004) discard; o=vec4(c*a,a*.55); return; }
   if(k==10){                                                 // ondelette : deux crêtes qui penchent la normale de l'eau
-    float w=mix(16.,9.,vAge), h=cos((r-.80)*w)*exp(-pow((r-.72)*4.2,2.)); vec2 d=r>1e-3?p/r:vec2(0.); float sl=sin((r-.80)*w)*exp(-pow((r-.72)*4.2,2.))*.42; vec3 N=normalize(vec3(d.x*sl,1.,d.y*sl)),R=reflect(-V,N),R0=reflect(-V,vec3(0,1,0)); R.y=abs(R.y);
+    float w=mix(16.,9.,vAge), h=cos((r-.80)*w)*exp(-carre((r-.72)*4.2)); vec2 d=r>1e-3?p/r:vec2(0.); float sl=sin((r-.80)*w)*exp(-carre((r-.72)*4.2))*.42; vec3 N=normalize(vec3(d.x*sl,1.,d.y*sl)),R=reflect(-V,N),R0=reflect(-V,vec3(0,1,0)); R.y=abs(R.y);
     float F=.02+.98*pow(1.-sat(dot(N,V)),5.),F0=.02+.98*pow(1.-sat(V.y),5.); vec3 dl=skyBase(R)*F-skyBase(R0)*F0+uSunE*pow(sat(dot(R,uSunDir)),180.)*1.5; float e=vC.a*soft*smoothstep(1.2,.85,r); o=vec4(max(dl,vec3(0.))*e*1.6+L*.05*sat(h)*e,sat(-dot(dl,vec3(.6)))*e+.04*abs(sl)*e); return; }
   if(k==1) a=smoothstep(1.,.25,r);
   else if(k==3) a=smoothstep(.10,.0,min(length((p-vec2(-.28,-.55))*vec2(.8,1.1))-.24,min(seg(p,vec2(-.02,-.5),vec2(-.02,.62))-.05,seg(p,vec2(-.02,.62),vec2(.42,.30))-.09)));
@@ -82,7 +82,7 @@ ${LEGER ? 'void main(){ dessin(); float k=max(o.a,min(1.,max(o.r,max(o.g,o.b))*u
 const STEP_VS = /* glsl */`in vec4 aPrint; in vec3 aMeta; uniform float uTime; out vec3 vP; out float vZ; flat out vec4 vW; flat out vec3 vM;
 void main(){ float age=uTime-aMeta.y; vW=aPrint; vM=vec3(aMeta.x,1.-smoothstep(.55,1.,age/22.),aMeta.z); vP=aPrint.xyz+vec3(position.x,0.,position.y)*aMeta.x*5.2; vec4 v=viewMatrix*vec4(vP,1.); vZ=-v.z; gl_Position=aMeta.x>0.&&age<22.&&age>=0.?projectionMatrix*v:vec4(2.,2.,2.,1.); }`;
 const STEP_FS = /* glsl */`${COMMON}${LIGHTING} uniform sampler2D uNZ; in vec3 vP; in float vZ; flat in vec4 vW; flat in vec3 vM; layout(location=0) out vec4 o;
-float hole(vec2 p){ float d=length((p-vec2(-.15,0.))*vec2(1.05,1.35))-.42; for(int i=-1;i<=1;i++){ float a=float(i)*.52; vec2 q=p-vec2(cos(a),sin(a))*.62; d=min(d,length(q)-.21); } return smoothstep(.20,-.16,d)-.42*exp(-pow((d-.24)*7.,2.)); }
+float hole(vec2 p){ float d=length((p-vec2(-.15,0.))*vec2(1.05,1.35))-.42; for(int i=-1;i<=1;i++){ float a=float(i)*.52; vec2 q=p-vec2(cos(a),sin(a))*.62; d=min(d,length(q)-.21); } return smoothstep(.20,-.16,d)-.42*exp(-carre((d-.24)*7.)); }
 void main(){ vec4 nz=texture(uNZ,gl_FragCoord.xy/uRes); vec3 P=cameraPosition+(vP-cameraPosition)*(nz.a/vZ); if(abs(P.y-vW.y)>vM.x*.9+.02||P.y<uWater-.02) discard; vec3 Nw=(vec4(nz.xyz,0.)*viewMatrix).xyz; if(Nw.y<.55) discard;
   vec2 d=(P.xz-vW.xz)/vM.x; float c=cos(vW.w),s=sin(vW.w); vec2 p=vec2(c*d.x-s*d.y,s*d.x+c*d.y); if(dot(p,p)>4.) discard; p+=(vec2(vnoise2(P.xz*38.),vnoise2(P.xz*38.+7.))-.5)*.16;
   float h=hole(p); vec2 g=vec2(hole(p+vec2(.10,0.)),hole(p+vec2(0.,.10)))-h, su=uSunDir.xz; vec2 sl=vec2(c*su.x-s*su.y,s*su.x+c*su.y); float k=dot(g,sl)*2.2*vM.z, vis=shadowPCSS(uShStatic,uShStaticZ,uShStaticM,uShStaticI,P+vec3(0,.03,0),1.6,0.,true);

@@ -126,7 +126,7 @@ Pour essayer seul : deux onglets du même navigateur, ou `node`, un relais Nostr
 | Entrée en VR, rapport technique | `src/vr/Casque.ts`, `src/core/diag.ts`. Ne jamais rien attendre entre l'ouverture de la session et la première image : le Quest resterait noir |
 | Marche en balançant les bras : seuil, vitesse, course | `src/vr/Balancier.ts` (`BRAS`) |
 | Choix du rendu, léger ou complet | `src/engine/Leger.ts` |
-| Rendu léger : distances, meubles, débris | `src/monde/Cite.ts`, `src/shaders/surfaces-leger.ts` |
+| Rendu léger : distances, meubles, débris | `src/monde/Cite.ts`, `src/shaders/surfaces-leger.ts` ; matières cuites : `src/shaders/tuiles.ts` |
 | Carnet au poignet | `src/vr/Montre.ts` |
 | Panneaux du casque, recopiés de la page | `src/vr/Panneaux.ts`, `src/vr/Peintre.ts` |
 | Textes et liste des onze fins | `src/jeu/fins.ts` |
@@ -146,7 +146,7 @@ Pour essayer seul : deux onglets du même navigateur, ou `node`, un relais Nostr
 | Abri, Site Merle | `src/monde/abri.ts`, `src/monde/merle.ts` |
 | Décors des fins : plage, tunnel du col | `src/monde/mer.ts`, `src/monde/tunnel.ts` |
 | Meubles, objets, vivres, machines, humains | `src/briques/` |
-| Matières, cendre, suie, ciel | `src/shaders/surfaces.ts` ; pour le Quest, la liste des matières cuites est `CARREAUX`, dans `src/shaders/surfaces-leger.ts` |
+| Matières, cendre, suie, ciel | `src/shaders/surfaces.ts` ; pour le Quest, la liste des matières cuites est `CARREAUX`, dans `src/shaders/tuiles.ts` |
 
 ## Comment la ville tient dans une page
 
@@ -165,6 +165,10 @@ node tools/cuire.mjs ville --spp 9      # brouillon rapide
 ```
 
 Il faut `g++`. La ville demande une dizaine de minutes en qualité finale, la maison deux. Changer le tracé de la ville, les couleurs, les meubles, les objets ou les personnages ne demande aucun calcul.
+
+## Shaders et puces mobiles
+
+`smoothstep` avec des bornes inversées et `pow` d'un nombre négatif sont « indéfinis » en GLSL : corrects sur PC, faux sur Quest (chaussée blanche, taches). `material()` remplace donc `smoothstep` par sa formule ; pour un carré, écrire `carre(x)`. Le rapport technique relève la teinte de la route et l'état des matières.
 
 ## Limite à respecter dans les shaders
 

@@ -7,7 +7,7 @@ ${LEGER ? '#define LEGER' : ''}
 #ifndef BRUIT
 #define BRUIT(u) textureLod(uBruit,u,0.)
 #endif
-uniform lowp sampler3D uBruit;   // voir engine/Bruit.ts
+uniform highp sampler3D uBruit;   // voir engine/Bruit.ts
 #define PI 3.14159265359
 #define SKY_VIS .42   // le ciel visible est retenu : l'oeil ne regarde pas dehors, il regarde la nef
 uniform float uTime, uWater, uSunRadius, uReflectPass, uOutX, uCaustic, uClear, uSpace, uHaze, uCote;   // uOutX : abscisse où l'on quitte la zone des sondes
@@ -98,7 +98,7 @@ vec3 shRad(SH3 s, vec3 d){ vec4 k=vec4(.282095,.488603*d); return max(vec3(dot(s
 export const BRDF = /* glsl */`
 float D_GGX(float nh,float a){ float a2=a*a,d=(nh*a2-nh)*nh+1.; return a2/(PI*d*d); }
 float V_Smith(float nv,float nl,float a){ float a2=a*a; return .5/(nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2)+1e-5); }
-vec3 F_Schlick(vec3 f0,float u){ float p=pow(1.-u,5.); return f0+(1.-f0)*p; }
+vec3 F_Schlick(vec3 f0,float u){ float p=pow(max(1.-u,0.),5.); return f0+(1.-f0)*p; }
 vec3 specGGX(vec3 N,vec3 V,vec3 L,vec3 f0,float rough){
   float a=max(rough*rough,.003); vec3 H=normalize(V+L); float nl=sat(dot(N,L)),nv=abs(dot(N,V))+1e-4;
   return D_GGX(sat(dot(N,H)),a)*V_Smith(nv,nl,a)*F_Schlick(f0,sat(dot(V,H)))*nl;
@@ -110,7 +110,7 @@ vec3 specSheen(vec3 N,vec3 V,vec3 L,vec3 c,float r){
 }
 // Intégrale spéculaire d'environnement, ajustement polynomial de l'albédo directionnel.
 vec3 envSpec(vec3 f0,float rough,float nv){
-  float b=pow(1.-nv,5.*exp(-1.6*rough))/(1.+9.*rough*rough), a=1.-.55*rough*rough*nv;
+  float b=pow(max(1.-nv,1e-4),5.*exp(-1.6*rough))/(1.+9.*rough*rough), a=1.-.55*rough*rough*nv;
   return f0*a+(1.-f0)*b*.95;
 }
 // Diffusion sous-cutanée : profil enveloppant par canal, plus transmission selon l'épaisseur réelle
@@ -119,7 +119,7 @@ vec3 sssWrap(float ndl,vec3 radius){ vec3 w=radius; return max((ndl+w)/((1.+w)*(
 // Lampe torche et lueur ponctuelle, sans carte d'ombre : la source est presque dans l'oeil.
 uniform vec4 uTorche,uLueur; uniform vec3 uTorcheD,uLueurC;
 vec3 lampes(vec3 P,vec3 N,vec3 V,vec3 alb,vec3 f0,float rough){ vec3 o=vec3(0.);
-  if(uTorche.w>0.){ vec3 L=uTorche.xyz-P; float d2=dot(L,L),d=sqrt(d2); L/=d; float c=dot(-L,uTorcheD); if(c>.80){ float r=acos(min(c,1.)),k=.10*smoothstep(.60,.30,r)+.42*smoothstep(.33,.16,r)+.55*exp(-r*r*90.)+.10*exp(-pow((r-.19)*38.,2.)); o+=uTorche.w*k/(.35+d2)*vec3(1.,.93,.80)*(alb/PI*sat(dot(N,L))+specGGX(N,V,L,f0,max(rough,.12))); } }
+  if(uTorche.w>0.){ vec3 L=uTorche.xyz-P; float d2=dot(L,L),d=sqrt(d2); L/=d; float c=dot(-L,uTorcheD); if(c>.80){ float r=acos(min(c,1.)),k=.10*smoothstep(.60,.30,r)+.42*smoothstep(.33,.16,r)+.55*exp(-r*r*90.)+.10*exp(-carre((r-.19)*38.)); o+=uTorche.w*k/(.35+d2)*vec3(1.,.93,.80)*(alb/PI*sat(dot(N,L))+specGGX(N,V,L,f0,max(rough,.12))); } }
   if(uLueur.w>0.){ vec3 L=uLueur.xyz-P; float d2=dot(L,L); L*=inversesqrt(d2); o+=uLueur.w*uLueurC/(.25+d2)*(alb/PI*sat(dot(N,L)*.85+.15)+specGGX(N,V,L,f0,max(rough,.2))); } return o; }
 `;
 

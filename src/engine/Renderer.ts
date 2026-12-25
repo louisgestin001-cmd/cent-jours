@@ -90,6 +90,11 @@ export class Renderer {
     const t = Math.log2(Math.max(1e-4, 0.2126 * A.x + 0.7152 * A.y + 0.0722 * A.z)) * 0.7 - 1.55 + 1.5 * d, k = this.first ? 1 : 1 - Math.exp(-dt * (t > this.oeil ? 2.6 : 1.3)); this.oeil += (t - this.oeil) * k; this.air += (d - this.air) * k; this.first = false;
     const n = this.noir, m = Math.min(4, Math.max(n.y, this.oeil)), e = n.y + 2.5 + (m - n.y - 2.5) * n.z; g.uExpo.value.set(0.17 / 2 ** e * 2 ** this.exposure * 1.6, this.density, this.cote * 0.55 * this.air, 0); g.uTeinteG.value.copy(this.teinte);
   }
+  /** Relève la teinte du sol à la verticale d'un point, à exposition fixe : une valeur à comparer d'un appareil à l'autre, notée dans le rapport. */
+  sonder(x: number, y: number, z: number): number[] {
+    const { gl, g } = this, t = new THREE.WebGLRenderTarget(16, 16, { depthBuffer: true }), c = new THREE.PerspectiveCamera(20, 1, 0.05, 60), D = new Uint8Array(1024), e = g.uExpo.value.clone(), avant = gl.getRenderTarget(); c.position.set(x, y + 2, z); c.rotation.set(-Math.PI / 2, 0, 0); c.updateMatrixWorld(true); c.matrixWorldInverse.copy(c.matrixWorld).invert(); this.debut(c); this.avant(c, 'vue'); g.uExpo.value.set(1, 0, 0, 0); gl.setRenderTarget(t); gl.setClearColor(0, 1); gl.clear(); gl.render(this.still, c); gl.readRenderTargetPixels(t, 0, 0, 16, 16, D); g.uExpo.value.copy(e); gl.setRenderTarget(avant); t.dispose();
+    return [0, 1, 2].map(k => { let s = 0; for (let i = k; i < 1024; i += 4) s += D[i]; return Math.round(s / 256); });
+  }
   get lumiere(): number { return +this.oeil.toFixed(2); }
   /** Le ciel vient en dernier : il ne coûte que là où il se voit. */
   private passe(cam: THREE.PerspectiveCamera): void {
